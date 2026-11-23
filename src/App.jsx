@@ -19,7 +19,7 @@ const PUERTAS = {
 // desde la notificación está ocupado un momento, no cancelando la dosis.
 const MINUTOS_POSPONER_NOTIF = 10;
 import { getDaysInMonth, fmtDate } from "./domain/dates";
-import { getHoras, getNearestBlock, isPillDueOnDay } from "./domain/schedule";
+import { getHoras, getNearestBlock, isPillDueOnDay, estaSuspendido } from "./domain/schedule";
 import { verboPara } from "./domain/medTypes";
 import { doseLabel } from "./domain/dosage";
 import { safeStorage, readPospuestas, writePospuestas } from "./lib/storage";
@@ -49,7 +49,7 @@ import TabBar, { esTab } from "./components/TabBar";
 import useBackButton, { alFondo } from "./hooks/useBackButton";
 import { nombreBiometria } from "./lib/biometrics";
 import PermisosScreen from "./screens/PermisosScreen";
-import { esAndroid, estadoPermisos, faltaAlgoImportante } from "./lib/permisos";
+import { esAndroid, estadoPermisos, faltaAlgoImportante, volumenAlarma, alarmaMuyBaja, escucharVolumenAlarma } from "./lib/permisos";
 import BiometricLockScreen from "./screens/BiometricLockScreen";
 import LoginScreen from "./screens/LoginScreen";
 import SetupScreen from "./screens/SetupScreen";
@@ -96,6 +96,8 @@ export default function App() {
   // `permisosIncompletos` es lo que hace que el inicio avise a quien dijo "ahora no".
   const [mostrarPermisos, setMostrarPermisos] = useState(false);
   const [permisosIncompletos, setPermisosIncompletos] = useState(false);
+  // El volumen de alarma de Android ({ actual, max }), o null donde no aplica. Ver lib/permisos.
+  const [volAlarma, setVolAlarma] = useState(null);
   // Las pantallas apiladas se abren desde DISTINTAS pestañas: "Gestionar personas" sale tanto del
   // selector del home como de Ajustes. Sin recordar de dónde vino, su "atrás" siempre devolvía al
   // home y sacaba al usuario de Ajustes sin motivo.
@@ -936,6 +938,23 @@ export default function App() {
     estadoPermisos().then(e => setPermisosIncompletos(faltaAlgoImportante(e)));
   }, [resumeTick, mostrarPermisos]);
 
+  // El volumen de alarma se LEE, no se recuerda: al arrancar, al volver del fondo y cada vez que el
+  // sistema avisa de que cambió. Así la banda de Hoy refleja el volumen de ahora y se quita sola en
+  // cuanto la persona lo sube, sin banderas que puedan quedarse desfasadas.
+  useEffect(() => {
+    if (!esAndroid()) return;
+    let vivo = true;
+    volumenAlarma().then(v => { if (vivo) setVolAlarma(v); });
+    return () => { vivo = false; };
+  }, [resumeTick]);
+  useEffect(() => escucharVolumenAlarma(setVolAlarma), []);
+
+  // Solo se avisa cuando ese volumen manda de verdad: con "Sonar siempre" (si no, los avisos salen
+  // por el volumen de notificaciones y el silencio los calla porque así lo eligió la persona) y si
+  // hay algún medicamento activo que tenga que sonar. Avisar a quien eligió el silencio es regañar.
+  const alarmaBaja = criticalAlerts && alarmaMuyBaja(volAlarma)
+    && (pills || []).some(p => p.sonido !== "ninguno" && !estaSuspendido(p));
+
   const contenido = () => {
   // El primer arranque SIN RED es el punto débil del modelo sin muros: la sesión anónima necesita
   // internet para crearse. Antes esto se quedaba en "Cargando…" gris para siempre — sin mensaje y
@@ -1176,6 +1195,7 @@ export default function App() {
       pospuestas={pospuestas} onPospuesta={(dia, doseKey, hastaMs, hora) => actualizarPospuestas(prev => posponerHasta(prev, dia, doseKey, hastaMs, hora))}
       notifPermission={notifPermission}
       permisosIncompletos={permisosIncompletos}
+      alarmaBaja={alarmaBaja}
       onRevisarPermisos={() => setMostrarPermisos(true)}
       confirmacion={confirmacion} onCerrarConfirmacion={() => setConfirmacion(false)}
       hasPremium={hasPremium} modeloSinMuros={MODELO_SIN_MUROS} onPedirPremium={setPaywall}

@@ -39,6 +39,35 @@ export const pedirExencionBateria   = () => esAndroid() && Permisos.pedirExencio
 export const abrirAjustesNoMolestar = () => esAndroid() && Permisos.abrirAjustesNoMolestar().catch(() => {});
 export const abrirAjustesDeSonido   = () => esAndroid() && Permisos.abrirAjustesDeSonido().catch(() => {});
 
+// ── El volumen de alarma ──────────────────────────────────────────────────────────────────────
+//
+// Con "Sonar siempre", los recordatorios de Android salen por el canal de ALARMA y los manda el
+// volumen de alarma del teléfono. Si está al mínimo, el aviso sale y suena… sin que se oiga. Pasó
+// en el A06 el 2026-11-22 (1 de 15). Ver PermisosPlugin.java.
+//
+// En iOS no aplica (las Alertas Críticas llevan su propio volumen): devuelve null y no hay banda.
+export async function volumenAlarma() {
+  if (!esAndroid()) return null;
+  try {
+    const v = await Permisos.volumenAlarma();
+    return Number.isFinite(v?.actual) && v?.max > 0 ? v : null;
+  } catch (_) { return null; }
+}
+
+// "Muy bajo" = menos de un 30 % del máximo: en una escala de 15, del 1 al 4. Al 8 se oyó bien en
+// el A06; al 1, nada. Se avisa con margen porque el error caro es el silencio, no la banda.
+export const alarmaMuyBaja = (v) => !!v && v.max > 0 && v.actual / v.max < 0.3;
+
+// Enseña el deslizador de alarma del sistema (no lo sube por su cuenta: es también el despertador).
+export const ajustarVolumenAlarma = () => esAndroid() && Permisos.ajustarVolumenAlarma().catch(() => {});
+
+// Avisa en cuanto cambia, para que la banda se quite sola al subirlo. Devuelve cómo dejar de oír.
+export function escucharVolumenAlarma(cb) {
+  if (!esAndroid()) return () => {};
+  const h = Permisos.addListener("volumenAlarma", cb);
+  return () => { Promise.resolve(h).then(x => x?.remove?.()).catch(() => {}); };
+}
+
 // Retira los avisos de la persiana. Va por NUESTRO plugin y no por el de notificaciones porque el
 // de éste no funciona en Android: sus tres métodos de retirada se llaman sin error y no retiran
 // nada (comprobado en el A06 el 2026-09-26). Ver PermisosPlugin.limpiarAvisos.

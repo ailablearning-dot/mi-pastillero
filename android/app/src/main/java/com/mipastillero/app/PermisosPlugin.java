@@ -1,14 +1,18 @@
 package com.mipastillero.app;
 
 import android.app.NotificationManager;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
+import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.PowerManager;
 import android.provider.Settings;
 
 import androidx.core.app.NotificationManagerCompat;
+import androidx.core.content.ContextCompat;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -20,7 +24,7 @@ import com.getcapacitor.annotation.CapacitorPlugin;
  * Lo que hace falta para que un recordatorio llegue de verdad en Android, y que no se puede
  * consultar desde JavaScript.
  *
- * Es un plugin DE ESTA APP, no una librería: son cuatro métodos y todos existen por una razón
+ * Es un plugin DE ESTA APP, no una librería: son pocos métodos y todos existen por una razón
  * concreta de producto, no por generalidad.
  *
  * ⚠️ UNA DECISIÓN DE POLÍTICA, NO DE CÓDIGO. Para la exención de batería, Android ofrece un diálogo
@@ -211,6 +215,80 @@ public class PermisosPlugin extends Plugin {
             call.resolve();
         } catch (Exception e) {
             call.reject("no_se_pudo_abrir", e);
+        }
+    }
+
+    // ── EL VOLUMEN DE ALARMA ─────────────────────────────────────────────────────────────────────
+    //
+    // Con "Sonar siempre" los recordatorios salen por el canal de ALARMA, y entonces los manda el
+    // volumen de alarma del teléfono. Una app no puede fijar el volumen de un aviso (en iOS sí,
+    // con las Alertas Críticas), así que lo único honesto es mirarlo y decirlo.
+    //
+    // POR QUÉ EXISTE: el 2026-11-22 el A06 tenía la alarma en 1 de 15. El aviso salía, el sistema
+    // lo hacía sonar 28 s… y no se oía nada. Bajarlo es facilísimo sin enterarse: apretar el botón
+    // de volumen mientras suena un recordatorio baja justo ese volumen, y los siguientes quedan
+    // igual de mudos.
+    //
+    // NO se sube por código, aunque se podría: ese volumen es también el del despertador de la
+    // persona, y tocarlo sin preguntar es meterse en su teléfono.
+
+    private BroadcastReceiver receptorVolumen;
+
+    private JSObject leerVolumenAlarma() {
+        AudioManager am = (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
+        JSObject r = new JSObject();
+        if (am == null) return r;
+        r.put("actual", am.getStreamVolume(AudioManager.STREAM_ALARM));
+        r.put("max", am.getStreamMaxVolume(AudioManager.STREAM_ALARM));
+        return r;
+    }
+
+    @PluginMethod
+    public void volumenAlarma(PluginCall call) {
+        call.resolve(leerVolumenAlarma());
+    }
+
+    /**
+     * Enseña el deslizador de volumen DE ALARMA del propio sistema, encima de la app. Es la persona
+     * quien lo mueve: nosotros solo lo ponemos delante. Con los botones a secas no serviría —sin
+     * nada sonando, mueven el volumen de llamadas o el multimedia—, que es justo la confusión que
+     * dejó los avisos mudos. Si el fabricante no lo enseña, cae a los ajustes de sonido.
+     */
+    @PluginMethod
+    public void ajustarVolumenAlarma(PluginCall call) {
+        AudioManager am = (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
+        try {
+            am.adjustStreamVolume(AudioManager.STREAM_ALARM, AudioManager.ADJUST_SAME, AudioManager.FLAG_SHOW_UI);
+            call.resolve();
+        } catch (Exception e) {
+            abrirAjustesDeSonido(call);
+        }
+    }
+
+    /**
+     * Avisa a la app cuando cambia el volumen de alarma, para que la banda de Hoy se quite SOLA en
+     * cuanto la persona lo sube, sin tener que salir y volver. VOLUME_CHANGED_ACTION no está en el
+     * SDK público, pero es el que usan todas las apps que pintan un deslizador de volumen, y si
+     * algún fabricante no lo manda, la app igual relee el volumen al volver del fondo.
+     */
+    @Override
+    public void load() {
+        receptorVolumen = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context ctx, Intent intent) {
+                int stream = intent.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1);
+                if (stream == AudioManager.STREAM_ALARM) notifyListeners("volumenAlarma", leerVolumenAlarma());
+            }
+        };
+        ContextCompat.registerReceiver(getContext(), receptorVolumen,
+            new IntentFilter("android.media.VOLUME_CHANGED_ACTION"), ContextCompat.RECEIVER_NOT_EXPORTED);
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        if (receptorVolumen != null) {
+            try { getContext().unregisterReceiver(receptorVolumen); } catch (Exception ignored) {}
+            receptorVolumen = null;
         }
     }
 }

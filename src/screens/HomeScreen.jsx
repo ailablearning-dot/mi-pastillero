@@ -1,4 +1,4 @@
-import { Settings, X, Plus, PackageOpen, ChevronDown, ChevronLeft, ChevronRight, ArrowRight, Bell, BellRing, Fingerprint, Lock, Shield, BarChart3 } from 'lucide-react';
+import { Settings, X, Plus, PackageOpen, ChevronDown, ChevronLeft, ChevronRight, ArrowRight, Bell, BellRing, VolumeX, Fingerprint, Lock, Shield, BarChart3 } from 'lucide-react';
 import { getColor } from "../domain/catalogs";
 import {
   DAYS_ES, MONTHS_ES, getDaysInMonth, getFirstDay,
@@ -10,6 +10,7 @@ import { doseLabel } from "../domain/dosage";
 import { participioFPara, capitalizar } from "../domain/medTypes";
 import { claveMarca, pospuestaVisible } from "../domain/posponer";
 import { registerBiometric } from "../lib/biometrics";
+import { ajustarVolumenAlarma } from "../lib/permisos";
 import DoseConfirmModal from "../components/DoseConfirmModal";
 import GroupDoseModal from "../components/GroupDoseModal";
 import { nombreBiometria } from "../lib/biometrics";
@@ -23,7 +24,7 @@ export default function HomeScreen({
   // estado
   session, bioEnabled, bioDisponible, pacientes, pacienteActivoId, showPacienteSelector, pills, screen,
   year, month, records, loading, selectedDay, toast, view, collapsedBlocks,
-  groupModal, confirmDose, notifPermission, confirmacion, onCerrarConfirmacion, permisosIncompletos, onRevisarPermisos,
+  groupModal, confirmDose, notifPermission, confirmacion, onCerrarConfirmacion, permisosIncompletos, alarmaBaja, onRevisarPermisos,
   pospuestas, onPospuesta, cajas = {}, onRecontar,
   hasPremium, modeloSinMuros, onPedirPremium, sesionAnonima, onCrearCuenta, volviendoDePago, onEditarPill,
   // setters
@@ -301,6 +302,24 @@ export default function HomeScreen({
               <ArrowRight className="text-violet-400" size={16} />
             </button>
           )
+        )}
+
+        {/* ANDROID: el aviso sale, pero si el volumen de ALARMA está al mínimo no se oye. Pasó en
+            el A06 el 2026-11-22 (1 de 15) y parecía un fallo de la app. En iOS no existe: las
+            Alertas Críticas llevan su propio volumen. El toque enseña el deslizador de alarma del
+            sistema —lo mueve la persona, no la app— y la banda se va sola al subirlo. */}
+        {alarmaBaja && (
+          <button
+            onClick={ajustarVolumenAlarma}
+            className="w-full flex items-center gap-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-2xl px-4 py-3 mb-4 text-left"
+          >
+            <VolumeX className="text-amber-500" size={22} />
+            <div className="flex-1">
+              <p className="text-sm font-bold text-amber-700 dark:text-amber-500">Tus recordatorios casi no se oyen</p>
+              <p className="text-xs text-amber-500 dark:text-amber-600">El volumen de alarma está muy bajo · toca para subirlo</p>
+            </div>
+            <ArrowRight className="text-amber-400" size={16} />
+          </button>
         )}
 
         {/* SE TE ESTÁ ACABANDO. Va en Hoy porque es la única pantalla que se abre a diario: una
