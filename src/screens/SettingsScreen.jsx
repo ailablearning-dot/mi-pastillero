@@ -278,13 +278,16 @@ export default function SettingsScreen({ session, pills, medicos = [], resolverM
                     tenerlo: la persona cree que lo bajó, le suena igual de fuerte, y concluye que
                     la app está rota.
                     A cambio: una línea que dice la verdad y un botón que la lleva donde sí puede
-                    cambiarlo. En iOS el selector se queda — ahí sí funciona, y ya está publicado. */}
+                    cambiarlo. En iOS el selector se queda — ahí sí funciona, y ya está publicado.
+                    Y la línea tiene que nombrar el volumen de ALARMA, no "los botones": sin nada
+                    sonando, los botones mueven el de llamadas o el multimedia. El 2026-11-22 el
+                    A06 tenía la alarma en 1/15 y los avisos sonaban 28 s sin que se oyeran. */}
                 {criticalAlerts && esAndroid() && (
                   <div className="mt-4 pt-4 border-t border-gray-100 dark:border-gray-700 flex items-center gap-3">
                     <div className="flex-1">
                       <p className="text-sm font-bold text-gray-700 dark:text-gray-200 mb-0.5">Volumen</p>
                       <p className="text-xs text-gray-400 dark:text-gray-500">
-                        Lo controlas con los botones de tu teléfono
+                        Lo manda el volumen de alarma del teléfono
                       </p>
                     </div>
                     <button onClick={abrirAjustesDeSonido}
