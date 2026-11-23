@@ -102,6 +102,19 @@ export default function App() {
   const [volverA, setVolverA] = useState("hoy");
   const abrir = (destino) => { if (esTab(screen)) setVolverA(screen); setScreen(destino); };
   const volver = () => setScreen(volverA);
+  // Otra persona = otra app: al cerrar sesión o entrar con OTRA cuenta se vuelve a "Hoy". Sin esto,
+  // `screen` sobrevivía al cambio y quien cerraba sesión desde Ajustes entraba a la cuenta nueva
+  // aterrizando en Ajustes (visto en el A06 el 2026-11-23). Se deriva del id del usuario, no del
+  // botón de cerrar sesión, porque a otra cuenta se llega por varias puertas.
+  // Solo cuenta cuando HABÍA un usuario y deja de ser ese: en el arranque (nada → usuario) no se
+  // toca, porque ahí puede mandar el toque de un aviso ("citas", la dosis). Y convertir la sesión
+  // anónima en cuenta conserva el id, así que tampoco mueve a nadie de donde está.
+  const usuarioPrevio = useRef(session?.user?.id);
+  useEffect(() => {
+    const actual = session?.user?.id;
+    if (usuarioPrevio.current && usuarioPrevio.current !== actual) { setScreen("hoy"); setVolverA("hoy"); }
+    usuarioPrevio.current = actual;
+  }, [session?.user?.id]);
   // El medicamento que hay que abrir YA EDITÁNDOSE al entrar a la lista. Se usa cuando se llega
   // desde "Editar este medicamento" de la hoja de la dosis: la persona ya eligió cuál, y hacerle
   // buscarlo otra vez en la lista sería devolverle el trabajo. null = entrar a la lista normal.
