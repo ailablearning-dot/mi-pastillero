@@ -202,9 +202,16 @@ export default function Paywall({ onPurchased, motivo, funcion, onCerrar, onEntr
           </button>
         )}
 
-        <button onClick={comprar} disabled={busy || !selected} className="w-full py-4 rounded-2xl bg-gradient-to-r from-violet-500 to-indigo-500 text-white font-bold shadow-lg shadow-violet-200 dark:shadow-none disabled:opacity-60 flex items-center justify-center gap-2" style={{ fontWeight: 800 }}>
-          <Sparkles size={18} /> {busy ? "Un momento…" : "Empezar 7 días gratis"}
-        </button>
+        {/* ⚠️ FIJO sobre la barra del sistema (desviación consciente del prototipo). En Android, con
+            la WebView de borde a borde, al abrir el paywall con los tres planes el botón caía justo
+            debajo de los botones Atrás/Inicio: el primer toque de una tester SACÓ la app en vez de
+            empezar la prueba. El padding inferior solo ayudaba al final del scroll; `sticky` lo
+            mantiene encima de la barra en cualquier punto, y al llegar al final vuelve a su sitio. */}
+        <div className="sticky z-10" style={{ bottom: 'calc(var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) + 12px)' }}>
+          <button onClick={comprar} disabled={busy || !selected} className="w-full py-4 rounded-2xl bg-gradient-to-r from-violet-500 to-indigo-500 text-white font-bold shadow-lg shadow-violet-200 dark:shadow-black/40 disabled:opacity-60 flex items-center justify-center gap-2" style={{ fontWeight: 800 }}>
+            <Sparkles size={18} /> {busy ? "Un momento…" : "Empezar 7 días gratis"}
+          </button>
+        </div>
 
         <button onClick={restaurar} disabled={busy} className="w-full py-3 mt-2 text-sm text-gray-400 hover:opacity-80">
           ¿Ya eres suscriptor? <span className="font-bold text-violet-600">Restaurar compras</span>
