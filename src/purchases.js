@@ -8,7 +8,7 @@
 //
 // Config requerida:
 //   - .env → VITE_REVENUECAT_IOS_KEY (Public SDK Key de RevenueCat; es pública).
-//   - En RevenueCat: entitlement "premium" + offering "default" con los 3 paquetes.
+//   - En RevenueCat: entitlement "premium" + offering "default" con los paquetes anual y mensual.
 import { Purchases, LOG_LEVEL } from '@revenuecat/purchases-capacitor';
 
 const RC_IOS_KEY = import.meta.env.VITE_REVENUECAT_IOS_KEY;
@@ -103,7 +103,7 @@ export async function getSubscriptionInfo() {
   }
 }
 
-// Paquetes disponibles (semanal/mensual/anual) del offering "default".
+// Paquetes disponibles del offering "default" (el paywall muestra solo el anual y el mensual).
 export async function getPackages() {
   if (!configured) return [];
   try {

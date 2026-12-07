@@ -85,8 +85,7 @@ export default function SettingsScreen({ session, pills, medicos = [], resolverM
   };
   const planNombre = (pid) =>
     pid?.includes(".annual") ? "Plan Anual" :
-    pid?.includes(".monthly") ? "Plan Mensual" :
-    pid?.includes(".weekly") ? "Plan Semanal" : "Premium";
+    pid?.includes(".monthly") ? "Plan Mensual" : "Premium";
 
   // Elimina la cuenta y todos los datos (requisito App Store 5.1.1(v)).
   // La Edge Function delete-account borra pastillas/medicamentos/pacientes + el usuario de Auth.

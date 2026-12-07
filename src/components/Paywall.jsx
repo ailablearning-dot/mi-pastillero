@@ -4,33 +4,36 @@ import { TERMS_URL, PRIVACY_URL, linkDoc } from "../lib/config";
 import { getPackages, buyPackage, restore } from "../purchases";
 import { beneficios, puente } from "../domain/plan";
 
-// Ayudantes privados del paywall: nombre legible del paquete y % de ahorro frente al mensual.
-// Etiqueta en español para cada tipo de paquete de RevenueCat.
-function packageLabel(pkg) {
-  const t = pkg?.packageType || "";
-  if (t === "WEEKLY") return { nombre: "Semanal", periodo: "por semana" };
-  if (t === "MONTHLY") return { nombre: "Mensual", periodo: "por mes" };
-  if (t === "ANNUAL") return { nombre: "Anual", periodo: "por año" };
-  return { nombre: pkg?.identifier || "Plan", periodo: "" };
+// Ayudantes privados del paywall: qué planes se ofrecen, su nombre legible y el ahorro del anual.
+//
+// Desde la 2.2.2 solo hay DOS planes: anual y mensual, en ese orden. El semanal se retiró, y por
+// eso la lista es de los que SÍ se muestran y no de los que se esconden: si el offering de
+// RevenueCat todavía trae otro paquete (el semanal, mientras no se quite del dashboard), aquí no
+// aparece. El anual va primero porque es la opción que se recomienda.
+const PLANES = {
+  ANNUAL:  { orden: 0, nombre: "Anual",   periodo: "por año" },
+  MONTHLY: { orden: 1, nombre: "Mensual", periodo: "por mes" },
+};
+
+// Ahorro del anual frente a pagar doce meses del mensual, en dinero y no en porcentaje: "Ahorra
+// $329 al año" se entiende sin hacer cuentas. Se calcula con los precios reales de RevenueCat, así
+// que vale en cualquier país y moneda. Devuelve null si no aplica: no es el anual, falta el mensual
+// o algún precio, cambian de moneda, o no hay ahorro real.
+function ahorroAnual(pkgs, pkg) {
+  if (pkg?.packageType !== "ANNUAL") return null;
+  const mensual = pkgs.find(p => p.packageType === "MONTHLY")?.product;
+  const anual = pkg.product;
+  if (!mensual?.price || !anual?.price || mensual.currencyCode !== anual.currencyCode) return null;
+  const ahorro = Math.round(mensual.price * 12 - anual.price);
+  if (ahorro <= 0) return null;
+  try {
+    return new Intl.NumberFormat("es-MX", { style: "currency", currency: anual.currencyCode, minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(ahorro);
+  } catch (e) {
+    return null;
+  }
 }
 
-// % de ahorro de un plan frente a pagar el mismo tiempo al precio semanal.
-// Se calcula en vivo con los precios reales de RevenueCat (funciona en cualquier
-// moneda/país). Devuelve null si no aplica: sin plan semanal, es el propio semanal,
-// faltan precios, o no hay ahorro real.
-function savingsPct(pkgs, pkg) {
-  const weekly = pkgs.find(p => p.packageType === "WEEKLY")?.product?.price;
-  const price = pkg?.product?.price;
-  if (!weekly || !price || pkg?.packageType === "WEEKLY") return null;
-  const perWeek =
-    pkg.packageType === "MONTHLY" ? (price * 12) / 52 :
-    pkg.packageType === "ANNUAL" ? price / 52 : null;
-  if (!perWeek) return null;
-  const pct = Math.round((1 - perWeek / weekly) * 100);
-  return pct > 0 ? pct : null;
-}
-
-// Pantalla de paywall: 3 planes + prueba de 7 días + restaurar + Términos/Privacidad.
+// Pantalla de paywall: 2 planes (anual y mensual) + prueba de 7 días + restaurar + Términos/Privacidad.
 // Recibe onPurchased() (cuando queda con suscripción activa). El texto de renovación
 // automática y precio es requisito de Apple (guía 3.1.2).
 // `funcion` es la puerta que la persona acaba de tocar (una clave de FUNCIONES) y `motivo` su
@@ -65,12 +68,13 @@ export default function Paywall({ onPurchased, motivo, funcion, onCerrar, onEntr
 
   useEffect(() => {
     (async () => {
-      const list = await getPackages();
-      // Orden fijo: semanal → mensual → anual (RevenueCat los devuelve en otro orden).
-      const ORDEN = { WEEKLY: 0, MONTHLY: 1, ANNUAL: 2 };
-      list.sort((a, b) => (ORDEN[a.packageType] ?? 99) - (ORDEN[b.packageType] ?? 99));
+      // Solo los planes que se ofrecen, y en orden fijo: anual → mensual (RevenueCat los devuelve
+      // en otro orden).
+      const list = (await getPackages())
+        .filter(p => PLANES[p.packageType])
+        .sort((a, b) => PLANES[a.packageType].orden - PLANES[b.packageType].orden);
       setPkgs(list);
-      // Preselecciona el anual (mejor valor) si existe.
+      // Preselecciona el anual (la mejor opción) si existe.
       const annual = list.find(p => p.packageType === "ANNUAL");
       setSelected(annual || list[0] || null);
     })();
@@ -163,21 +167,21 @@ export default function Paywall({ onPurchased, motivo, funcion, onCerrar, onEntr
         ) : (
           <div className="space-y-2 mb-4">
             {pkgs.map(pkg => {
-              const { nombre, periodo } = packageLabel(pkg);
+              const { nombre, periodo } = PLANES[pkg.packageType];
               const isSel = selected?.identifier === pkg.identifier;
               const best = pkg.packageType === "ANNUAL";
-              const ahorro = savingsPct(pkgs, pkg);
+              const ahorro = ahorroAnual(pkgs, pkg);
               return (
                 <button key={pkg.identifier} onClick={() => setSelected(pkg)}
                   className={`w-full flex items-center justify-between px-4 py-3 rounded-2xl border-2 transition-all ${isSel ? "border-violet-400 bg-violet-50 dark:bg-violet-950/30" : "border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800"}`}>
                   <div className="text-left">
                     <div className="flex items-center gap-2">
                       <span className="text-sm font-bold text-gray-800 dark:text-gray-100">{nombre}</span>
-                      {best && <span className="text-[10px] font-black text-white bg-gradient-to-r from-violet-500 to-indigo-500 px-2 py-0.5 rounded-full">MEJOR VALOR</span>}
+                      {best && <span className="text-[10px] font-black text-white bg-gradient-to-r from-violet-500 to-indigo-500 px-2 py-0.5 rounded-full">Mejor opción</span>}
                     </div>
                     <div className="flex items-center gap-2 mt-0.5">
                       <span className="text-xs text-gray-400">{periodo}</span>
-                      {ahorro && <span className="text-[10px] font-black text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-1.5 py-0.5 rounded-full">Ahorra {ahorro}%</span>}
+                      {ahorro && <span className="text-[10px] font-black text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-1.5 py-0.5 rounded-full">Ahorra {ahorro} al año</span>}
                     </div>
                   </div>
                   <span className="text-base font-black text-gray-800 dark:text-gray-100">{pkg.product?.priceString}</span>
