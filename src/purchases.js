@@ -9,7 +9,7 @@
 // Config requerida:
 //   - .env → VITE_REVENUECAT_IOS_KEY      (Public SDK Key de iOS,     empieza por appl_)
 //   - .env → VITE_REVENUECAT_ANDROID_KEY  (Public SDK Key de Android, empieza por goog_)
-//   - En RevenueCat: entitlement "premium" + offering "default" con los 3 paquetes.
+//   - En RevenueCat: entitlement "premium" + offering "default" con los paquetes anual y mensual.
 import { Purchases, LOG_LEVEL } from '@revenuecat/purchases-capacitor';
 
 // ⚠️ UNA CLAVE POR PLATAFORMA, Y NO SON INTERCAMBIABLES. RevenueCat rechaza una clave de iOS
@@ -115,7 +115,7 @@ export async function getSubscriptionInfo() {
   }
 }
 
-// Paquetes disponibles (semanal/mensual/anual) del offering "default".
+// Paquetes disponibles del offering "default" (el paywall muestra solo el anual y el mensual).
 export async function getPackages() {
   if (!configured) return [];
   try {
