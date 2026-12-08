@@ -30,7 +30,7 @@ import useInventario from "./hooks/useInventario";
 import { yaSePidioResena, pedirResena } from "./lib/resena";
 import { supabase } from "./lib/supabase";
 import { newPillId, insertPill, readDoseQueue } from "./lib/offlineQueue";
-import { notifId, soundFields, cancelDoseNotif, scheduleDoseNotif, limpiarAvisosEntregados } from "./lib/notifications";
+import { notifId, soundFields, cancelDoseNotif, scheduleDoseNotif, limpiarAvisosEntregados, pantallaCompleta, persistente, ALARMA_QUE_DESPIERTA } from "./lib/notifications";
 import PillForm from "./components/PillForm";
 import Paywall from "./components/Paywall";
 import PantallaSinConexion from "./components/PantallaSinConexion";
@@ -810,10 +810,14 @@ export default function App() {
           id: notifId(pill.id, 'snooze', scheduledTime), // id estable por dosis: re-posponer reemplaza, no acumula
           title: '💊 Mi Pastillero',
           body: `Recordatorio: ${pill.emoji} ${pill.nombre}${doseLabel(pill, scheduledTime) ? ` (${doseLabel(pill, scheduledTime)})` : ''}`,
-          schedule: { at },
+          schedule: { at, ...ALARMA_QUE_DESPIERTA },
           ...soundFields(pill.sonido),
           actionTypeId: 'PILL_ACTIONS',
-          extra: { pillId: pill.id, scheduledTime, dateStr: fmtDate(at.getFullYear(), at.getMonth(), at.getDate()), doseKey: `${pill.id}_${scheduledTime}`, pacienteId: pill.paciente_id, snooze: true },
+          extra: { pillId: pill.id, scheduledTime, dateStr: fmtDate(at.getFullYear(), at.getMonth(), at.getDate()), doseKey: `${pill.id}_${scheduledTime}`, pacienteId: pill.paciente_id, snooze: true, ...pantallaCompleta() },
+          // El pospuesto es la MISMA alarma diez minutos después: sin esto llegaba como un aviso
+          // normal —sin pantalla completa con el teléfono bloqueado, deslizable y, en reposo profundo,
+          // con retraso— (visto en el A06, 2026-12-08).
+          ...persistente(),
         }]});
         avisoProgramado = true;
       } catch (_) { avisoProgramado = false; }

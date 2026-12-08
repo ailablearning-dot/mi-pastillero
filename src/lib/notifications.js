@@ -26,7 +26,7 @@ const pill_nota = (p) => (p?.nota ? ` — ${p.nota}` : "");
 //
 // Es exactamente el fallo silencioso que el análisis marcó como capaz de matar el proyecto: la app
 // dice que todo va bien mientras el aviso llega cuando puede.
-const ALARMA_QUE_DESPIERTA = { allowWhileIdle: true };
+export const ALARMA_QUE_DESPIERTA = { allowWhileIdle: true };
 
 // ¿El aviso se queda hasta que lo atiendas?
 //
@@ -43,7 +43,7 @@ const ALARMA_QUE_DESPIERTA = { allowWhileIdle: true };
 //
 // El precio, dicho claro: si alguien decide no tomarse la pastilla y no marca nada, el aviso se
 // le queda ahí hasta que diga "No tomada". Es deliberado — decidido con José el 2026-09-26.
-const persistente = () => (Capacitor.getPlatform?.() === "android" ? { ongoing: true } : {});
+export const persistente = () => (Capacitor.getPlatform?.() === "android" ? { ongoing: true } : {});
 
 // ¿Esta notificación se apodera de la pantalla de bloqueo?
 //
@@ -58,7 +58,7 @@ const persistente = () => (Capacitor.getPlatform?.() === "android" ? { ongoing: 
 //
 // NO se pone en los avisos de CITAS: una cita es información, no una alarma, y apoderarse del
 // teléfono para recordar algo de dentro de tres días sería justo el abuso que Play persigue.
-const pantallaCompleta = () => (Capacitor.getPlatform?.() === "android" ? { pantallaCompleta: true } : {});
+export const pantallaCompleta = () => (Capacitor.getPlatform?.() === "android" ? { pantallaCompleta: true } : {});
 
 export const SONIDOS = [
   { id: 'ding',        label: 'Ding' },

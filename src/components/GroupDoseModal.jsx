@@ -7,7 +7,7 @@ import { getHoras, isPillDueOnDay } from "../domain/schedule";
 import { doseLabel } from "../domain/dosage";
 import { safeStorage } from "../lib/storage";
 import { supabase } from "../lib/supabase";
-import { notifId, soundFields } from "../lib/notifications";
+import { notifId, soundFields, pantallaCompleta, persistente, ALARMA_QUE_DESPIERTA } from "../lib/notifications";
 import useBackButton from "../hooks/useBackButton";
 
 export default function GroupDoseModal({ session, dateStr, hora, pacientes, onClose, onMarked, onSnoozed, showToast }) {
@@ -89,10 +89,11 @@ export default function GroupDoseModal({ session, dateStr, hora, pacientes, onCl
           id: notifId(dose.pill.id, 'snooze', hora), // id estable por dosis: re-posponer reemplaza, no acumula
           title: '💊 Mi Pastillero',
           body: `Recordatorio: ${dose.pill.emoji} ${dose.pill.nombre}${doseLabel(dose.pill, hora) ? ` (${doseLabel(dose.pill, hora)})` : ''}`,
-          schedule: { at },
+          schedule: { at, ...ALARMA_QUE_DESPIERTA },
           ...soundFields(dose.pill.sonido),
           actionTypeId: 'PILL_ACTIONS',
-          extra: { pillId: dose.pill.id, scheduledTime: hora, dateStr: fmtDate(at.getFullYear(), at.getMonth(), at.getDate()), doseKey: `${dose.pill.id}_${hora}`, pacienteId: dose.pill.paciente_id, snooze: true },
+          extra: { pillId: dose.pill.id, scheduledTime: hora, dateStr: fmtDate(at.getFullYear(), at.getMonth(), at.getDate()), doseKey: `${dose.pill.id}_${hora}`, pacienteId: dose.pill.paciente_id, snooze: true, ...pantallaCompleta() },
+          ...persistente(), // igual que el pospuesto de App.jsx: el aviso pospuesto también es alarma
         }]});
         avisoProgramado = true;
       } catch (_) { avisoProgramado = false; }
