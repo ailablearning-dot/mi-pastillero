@@ -8,7 +8,7 @@
 
 import {
   AVISO_DIAS_POR_DEFECTO, llevaCaja, tomaPosteriorAlCorte, consumidoDesdeElCorte,
-  unidadesQueQuedan, consumoDelDia, seAcabaEl, diasQueAlcanzan, estaPorAcabarse, tomasDeRecords, esRecuento,
+  unidadesQueQuedan, consumoDelDia, seAcabaEl, diasQueAlcanzan, estaPorAcabarse, leQuedanTomas, tomasDeRecords, esRecuento,
 } from "./inventario.js";
 
 let fallos = 0;
@@ -106,6 +106,22 @@ eq("3 al día: 5 unidades ya avisa",  estaPorAcabarse(DOS_VECES, 5, HOY), true);
 eq("1 al día: 5 unidades avisa justo", estaPorAcabarse(CAJA, 5, HOY), true);
 eq("1 al día: 10 unidades no avisa",   estaPorAcabarse(CAJA, 10, HOY), false);
 eq("el defecto son 5 días",     AVISO_DIAS_POR_DEFECTO, 5);
+
+console.log("\n── un tratamiento que ya terminó no pide más cajas ──");
+// El caso de Adimod (2026-12-09): 10 días, terminados, y la banda ámbar seguía diciendo
+// "se está acabando · ya no te queda ninguna".
+const DIEZ_DIAS = { ...CAJA, fecha_inicio: "2026-08-10", duracion_tipo: "dias", duracion_valor: 10 }; // último día: 19
+eq("terminado y a cero → NO avisa",          estaPorAcabarse(DIEZ_DIAS, 0, HOY), false);
+eq("terminado con sobrantes → NO avisa",     estaPorAcabarse(DIEZ_DIAS, 2, HOY), false);
+eq("no le quedan tomas",                     leQuedanTomas(DIEZ_DIAS, HOY), false);
+// Su último día sí cuenta: puede faltar la toma de hoy y no tener con qué.
+eq("el último día, a cero → SÍ avisa",       estaPorAcabarse(DIEZ_DIAS, 0, "2026-08-19"), true);
+eq("al día siguiente del fin ya no",         estaPorAcabarse(DIEZ_DIAS, 0, "2026-08-20"), false);
+// A medio tratamiento sigue avisando como siempre.
+eq("a medio tratamiento, a cero → avisa",    estaPorAcabarse(DIEZ_DIAS, 0, "2026-08-15"), true);
+eq("suspendido ayer → NO avisa",
+   estaPorAcabarse({ ...CAJA, suspendido_en: "2026-08-22" }, 0, HOY), false);
+eq("sin fin de tratamiento sigue avisando",  estaPorAcabarse(CAJA, 0, HOY), true);
 
 console.log("\n── las tomas salen del historial ya cargado ──");
 const RECS = {

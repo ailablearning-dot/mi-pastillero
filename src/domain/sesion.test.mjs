@@ -5,7 +5,7 @@
 // app REINTENTA en silencio o si grita. Confundir "no está activado en el dashboard" con "no hay
 // red" hace que un error de configuración se reintente para siempre sin que nadie se entere.
 
-import { esAnonimo, esPermanente, mismaIdentidad, clasificarFalloAnon, clasificarFalloConversion, comoEntraste } from "./sesion.js";
+import { esAnonimo, esPermanente, mismaIdentidad, clasificarFalloAnon, clasificarFalloConversion, comoEntraste, sesionRechazada } from "./sesion.js";
 
 let fallos = 0;
 const eq = (nombre, real, esperado) => {
@@ -158,6 +158,24 @@ eq("un anónimo no tiene cuenta", comoEntraste({ user: { is_anonymous: true, ema
 eq("sin sesión tampoco",         comoEntraste(null), null);
 eq("y aguanta una cuenta sin correo",
    comoEntraste({ user: { app_metadata: { provider: "apple" } } }), { email: null, via: "Apple" });
+
+console.log("\n── ¿la sesión ya no vale, o solo no hubo red? ──");
+// Los errores tienen la forma que dan de verdad las clases de auth-js 2.103 (name + status).
+// Confundir el primer grupo con el segundo es lo que sacaba al login sin red (2026-12-09).
+eq("sin red al renovar NO es rechazo",
+   sesionRechazada({ name: "AuthRetryableFetchError", status: 0, message: "Load failed" }), false);
+eq("gateway caído (502) NO es rechazo",
+   sesionRechazada({ name: "AuthRetryableFetchError", status: 502 }), false);
+eq("error 500 del servidor NO es rechazo",  sesionRechazada({ name: "AuthApiError", status: 500 }), false);
+eq("error sin status NO es rechazo",        sesionRechazada(new TypeError("Load failed")), false);
+eq("sin error no hay rechazo",              sesionRechazada(null), false);
+eq("token de renovación inválido SÍ",
+   sesionRechazada({ name: "AuthApiError", status: 400, code: "refresh_token_not_found" }), true);
+eq("usuario borrado SÍ",
+   sesionRechazada({ name: "AuthApiError", status: 403, code: "user_not_found" }), true);
+eq("JWT rechazado SÍ",                      sesionRechazada({ name: "AuthApiError", status: 401 }), true);
+eq("sesión ausente SÍ",
+   sesionRechazada({ name: "AuthSessionMissingError", status: 400 }), true);
 
 console.log(fallos ? `\n${fallos} FALLAN` : "\nTodas pasan ✓");
 process.exit(fallos ? 1 : 0);

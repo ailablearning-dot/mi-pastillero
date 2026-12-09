@@ -25,6 +25,29 @@ export const mismaIdentidad = (a, b) =>
   esAnonimo(a) === esAnonimo(b) &&
   (a?.user?.email || "") === (b?.user?.email || "");
 
+// ¿Este error de Supabase dice que la sesión YA NO VALE, o solo que no se pudo preguntar?
+//
+// Son dos cosas muy distintas y antes se trataban igual. Sin red y con el token caducado (pasa
+// una hora después de la última renovación, o sea casi siempre que suena una dosis),
+// `getSession()` reintenta renovarlo unos 25 s y acaba devolviendo `session: null` con un
+// `AuthRetryableFetchError`, pero la sesión SIGUE guardada. Leer ese null como "ya no vale"
+// mandaba a una cuenta de verdad a la pantalla de acceso, donde sin red no se puede entrar.
+// Y a una anónima le creaba OTRA cuenta, vacía, en cuanto volvía la red.
+// Ya pasaba en la 1.1. Lo reportó Mau el 2026-12-09.
+//
+// Solo cuenta como rechazo lo que contesta el servidor con un 4xx: token de renovación inválido,
+// usuario borrado, sesión ausente. Un fallo de red (status 0), una caída del servidor (5xx) o un
+// error sin status NO lo son. Ante la duda se conserva la sesión, y no es arriesgado: si de
+// verdad no valía, la próxima renovación CON red recibe un 4xx, la librería la borra y emite
+// SIGNED_OUT, y `onAuthStateChange` hace lo que toca.
+export const sesionRechazada = (error) => {
+  if (!error) return false;
+  if (error.name === "AuthRetryableFetchError") return false;
+  const status = Number(error.status);
+  if (!Number.isFinite(status) || status === 0) return false;
+  return status >= 400 && status < 500;
+};
+
 // Clasifica por qué falló crear la sesión anónima.
 //
 // La distinción que importa es entre "esto se arregla reintentando" y "esto no se arregla solo".
