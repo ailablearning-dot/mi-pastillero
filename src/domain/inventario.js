@@ -139,8 +139,23 @@ export function diasQueAlcanzan(pill, quedan, hoyStr) {
 
 // ¿Toca avisar? Sin umbral no se avisa: quien no lo pidió no quiere una banda ámbar en su pantalla
 // principal. Con 0 unidades sí se avisa siempre que lleve caja — es el caso más urgente de todos.
+//
+// ⚠️ Y solo si todavía le quedan tomas. Un tratamiento con fin —"10 días"— que ya terminó no
+// necesita más cajas: avisar "se está acabando · ya no te queda ninguna" es pedir que vaya a la
+// farmacia por algo que ya no tiene que tomar. Pasaba los dos caminos a la vez: a cero se avisaba
+// sin mirar nada más, y con unidades sobrantes `diasQueAlcanzan` daba 0 (no hay días con consumo)
+// y 0 siempre cae bajo el umbral. Lo reportó Mau con Adimod el 2026-12-09.
+//
+// Se cuenta desde HOY, no desde mañana: si hoy es el último día y aún hay una toma pendiente sin
+// pastillas, ese aviso sí sirve.
+export function leQuedanTomas(pill, hoyStr) {
+  for (let i = 0; i <= DIAS_MAX; i++) if (consumoDelDia(pill, sumarDias(hoyStr, i)) > 0) return true;
+  return false;
+}
+
 export function estaPorAcabarse(pill, quedan, hoyStr) {
   if (!llevaCaja(pill) || pill.aviso_dias == null) return false;
+  if (!leQuedanTomas(pill, hoyStr)) return false;
   if (!(quedan > 0)) return true;
   return diasQueAlcanzan(pill, quedan, hoyStr) <= Number(pill.aviso_dias);
 }

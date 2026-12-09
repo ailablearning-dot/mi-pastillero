@@ -20,7 +20,7 @@ import { supabase, readStoredSession } from "../lib/supabase";
 import { withTimeout } from "../lib/offlineQueue";
 import { MODELO_SIN_MUROS } from "../lib/config";
 import { crearSesionAnonima } from "../lib/anonAuth";
-import { esAnonimo, mismaIdentidad } from "../domain/sesion.js";
+import { esAnonimo, mismaIdentidad, sesionRechazada } from "../domain/sesion.js";
 
 const LOCK_GRACE_MS = 3 * 60 * 1000; // 3 minutos
 
@@ -129,8 +129,15 @@ export default function useSession(cargarPreferencias) {
           // Validar en segundo plano; solo re-setea si cambió el USUARIO (raro) o si la sesión ya no
           // es válida (→ null → logout). En un simple refresh de token NO re-seteamos (mismo usuario)
           // para no re-disparar los efectos ni causar el "doble refresco" del home.
-          supabase.auth.getSession().then(({ data }) => {
+          supabase.auth.getSession().then(({ data, error }) => {
             const s = data.session;
+            // ⚠️ Un null CON error de red no es "ya no vale": es "no pude renovar el token sin
+            // internet", y la sesión sigue guardada. Antes se leía como logout y, sin red, mandaba
+            // al login unos 25 s después de abrir la app. Ver `sesionRechazada`.
+            if (!s && error && !sesionRechazada(error)) {
+              console.warn("[sesión] no se pudo validar (sin red); se conserva la guardada:", error.name || error.status);
+              return;
+            }
             if (!s) {
               // La sesión guardada ya no vale. Si era ANÓNIMA no se pone `null`: eso enseña la
               // pantalla de acceso —vista en device como un parpadeo de medio segundo— a alguien
@@ -172,7 +179,10 @@ export default function useSession(cargarPreferencias) {
       // quien nunca creó una cuenta no tiene nada que hacer ahí.
       if (MODELO_SIN_MUROS && esAnonimo(session)) {
         withTimeout(supabase.auth.getUser(), 8000, null).then(res => {
-          if (res?.error) {
+          // Solo si el SERVIDOR dice que este usuario no vale. Sin red, `getUser()` también
+          // devuelve un error, y tomarlo por "usuario borrado" creaba una cuenta anónima NUEVA y
+          // vacía en cuanto volvía la red: el pastillero aparecía en blanco.
+          if (sesionRechazada(res?.error)) {
             sessionRef.current = null;   // si no, la guarda de "ya hay sesión" corta el intento
             intentarSesionAnonima();
           }
