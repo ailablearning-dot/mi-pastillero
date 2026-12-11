@@ -29,6 +29,16 @@ export async function initPurchases() {
   } catch (e) {
     console.warn('RevenueCat configure falló', e);
   }
+  // Atribución de Apple Ads: manda a RevenueCat el token de AdServices para
+  // ligar pruebas y suscripciones a la campaña, grupo y palabra clave.
+  // Solo iOS (14.3+); no pide permiso de rastreo (ATT). Si falla, no estorba.
+  if (configured && window.Capacitor?.getPlatform?.() === 'ios') {
+    try {
+      await Purchases.enableAdServicesAttributionTokenCollection();
+    } catch (e) {
+      console.warn('AdServices: no se pudo activar la atribución', e);
+    }
+  }
 }
 
 // ¿Está listo para operar? (nativo + configurado con API key)
