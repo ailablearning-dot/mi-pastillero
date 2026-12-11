@@ -2,18 +2,83 @@
 <html lang="es">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no" />
     <title>Mi Pastillero</title>
     <meta name="description" content="Control de medicamentos diario" />
-    <meta name="theme-color" content="#4F46E5" />
+    <meta name="theme-color" content="#f8fafc" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0f172a" media="(prefers-color-scheme: dark)" />
     <link rel="manifest" href="/manifest.json" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Mi Pastillero" />
-    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Tailwind, SERVIDO DESDE LA APP y no desde su CDN. Dos razones, y la primera se vio en
+         device: el <script> del CDN BLOQUEA el renderizado, y en el primer arranque tras instalar
+         no hay caché, así que la app no podía pintar nada hasta que bajaran 407 KB por red. Si esa
+         petición se cuelga, la pantalla se queda congelada hasta que iOS la da por perdida —
+         reportado como "se congeló la pantalla de nuevo medicamento y como al minuto respondió", y
+         no volvía a pasar porque después ya estaba en caché.
+         La segunda razón es peor y no se había notado: `cdn.tailwindcss.com` no lleva versión y
+         redirige a la que Tailwind sirva ese día. TODO el CSS de esta app se genera con este
+         script en tiempo de ejecución, así que un cambio suyo podía cambiar o romper el aspecto de
+         la app YA PUBLICADA, sin que nosotros tocáramos nada. Ahora está fijada en la 3.4.17.
+         Es el MISMO script, solo que local: sigue compilando en tiempo de ejecución, no se
+         introduce ningún paso de build ni tailwind.config.js, y por eso no puede cambiar nada de
+         lo que se ve. Para actualizarlo: descargar cdn.tailwindcss.com, guardarlo con su número de
+         versión en el nombre y cambiar esta línea. -->
+    <script src="/vendor/tailwind-3.4.17.js"></script>
+    <!-- Nunito, UNA VEZ y aquí. Estaba repetido en 16 componentes, cada uno inyectando su propio
+         <link> al montarse: React lo añadía al entrar en una pantalla y lo QUITABA al salir, así
+         que la hoja se invalidaba y se volvía a pedir en cada navegación. En la cabecera se pide
+         una sola vez, y empieza a bajar al arrancar en vez de cuando se abre una pantalla.
+         Sigue viniendo de Google: es `non-blocking`, o sea que si tarda no congela nada — solo se
+         ve la letra del sistema mientras llega. Traerla al bundle es otra decisión, aparte. -->
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+    <style>
+      html {
+        /* Base de 18px (default del navegador = 16px). Como la app usa clases rem de
+           Tailwind (text-sm/xs, paddings, etc.), esto agranda TODA la UI ~12.5% de forma
+           uniforme — pensado para adultos mayores, público objetivo de la app. */
+        font-size: 18px;
+        -webkit-text-size-adjust: 100%;
+        height: 100%;
+        overflow-x: hidden;
+        overscroll-behavior: none;
+        width: 100%;
+        max-width: 100vw;
+        touch-action: pan-y pinch-zoom;
+        background-color: #f8fafc;
+      }
+      body, #root {
+        height: 100%;
+        overflow-x: hidden;
+        overscroll-behavior: none;
+        width: 100%;
+        max-width: 100%;
+        touch-action: pan-y pinch-zoom;
+      }
+      @media (prefers-color-scheme: dark) {
+        html { background-color: #111827; }
+        body { color-scheme: dark; }
+      }
+      /* Barra fija opaca que cubre el área del notch / Dynamic Island. Evita que el
+         contenido se vea "metido" bajo la cámara al hacer scroll (reporte de tester
+         con iPhone 16 Pro Max / Dynamic Island). No bloquea toques. */
+      #safe-top {
+        position: fixed; top: 0; left: 0; right: 0;
+        height: env(safe-area-inset-top);
+        background: #f8fafc;
+        z-index: 100;
+        pointer-events: none;
+      }
+      @media (prefers-color-scheme: dark) {
+        #safe-top { background: #111827; }
+      }
+    </style>
   </head>
   <body>
+    <div id="safe-top"></div>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
     <script>

@@ -1,0 +1,4 @@
+/* Textos del Info.plist en español de México (idioma de desarrollo de la app). */
+"CFBundleDisplayName" = "Mi Pastillero";
+"CFBundleName" = "Mi Pastillero";
+"NSFaceIDUsageDescription" = "Mi Pastillero usa Face ID para desbloquear la app y proteger tu información de medicamentos.";

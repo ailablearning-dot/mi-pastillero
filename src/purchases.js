@@ -1,0 +1,157 @@
+// Envoltura de RevenueCat (@revenuecat/purchases-capacitor) para las suscripciones.
+// RevenueCat maneja la validación de recibos y el estado de la suscripción/prueba;
+// aquí solo exponemos lo que la app necesita: init, ver planes, comprar, restaurar,
+// y "¿está suscrito?".
+//
+// Solo funciona en NATIVO iOS. En web (o sin API key configurada) todo es no-op,
+// para no romper el dev server ni el flujo de las testers.
+//
+// Config requerida:
+//   - .env → VITE_REVENUECAT_IOS_KEY (Public SDK Key de RevenueCat; es pública).
+//   - En RevenueCat: entitlement "premium" + offering "default" con los paquetes anual y mensual.
+import { Purchases, LOG_LEVEL } from '@revenuecat/purchases-capacitor';
+
+const RC_IOS_KEY = import.meta.env.VITE_REVENUECAT_IOS_KEY;
+const ENTITLEMENT_ID = 'premium'; // debe coincidir con el entitlement en RevenueCat
+const OFFERING_ID = 'default';    // offering en RevenueCat
+
+const isNative = () => !!window.Capacitor?.isNativePlatform();
+
+let configured = false;
+
+// Configura RevenueCat una sola vez. Sin API key o en web → no hace nada.
+export async function initPurchases() {
+  if (!isNative() || !RC_IOS_KEY || configured) return;
+  try {
+    await Purchases.setLogLevel({ level: LOG_LEVEL.WARN });
+    await Purchases.configure({ apiKey: RC_IOS_KEY });
+    configured = true;
+  } catch (e) {
+    console.warn('RevenueCat configure falló', e);
+  }
+  // Atribución de Apple Ads: manda a RevenueCat el token de AdServices para
+  // ligar pruebas y suscripciones a la campaña, grupo y palabra clave.
+  // Solo iOS (14.3+); no pide permiso de rastreo (ATT). Si falla, no estorba.
+  if (configured && window.Capacitor?.getPlatform?.() === 'ios') {
+    try {
+      await Purchases.enableAdServicesAttributionTokenCollection();
+    } catch (e) {
+      console.warn('AdServices: no se pudo activar la atribución', e);
+    }
+  }
+}
+
+// ¿Está listo para operar? (nativo + configurado con API key)
+export function purchasesReady() {
+  return configured;
+}
+
+// Asocia la suscripción a la cuenta del usuario, para reconocerla en otro
+// dispositivo o tras reinstalar. Se llama tras iniciar sesión.
+// Devuelve si el usuario tiene premium ACTIVO según el customerInfo FRESCO que
+// devuelve logIn (evita el caché stale de getCustomerInfo, que causaba el "flash"
+// del paywall al abrir la app). Devuelve null si no se pudo determinar.
+export async function identifyUser(userId) {
+  if (!configured || !userId) return null;
+  try {
+    const { customerInfo } = await Purchases.logIn({ appUserID: userId });
+    return !!customerInfo?.entitlements?.active?.[ENTITLEMENT_ID];
+  } catch (e) { return null; }
+}
+
+export async function logoutPurchases() {
+  if (!configured) return;
+  try { await Purchases.logOut(); } catch (e) { /* noop */ }
+}
+
+// ¿El usuario tiene la suscripción activa? (incluye el periodo de prueba de 7 días)
+export async function isPremium() {
+  if (!configured) return false;
+  try {
+    const { customerInfo } = await Purchases.getCustomerInfo();
+    return !!customerInfo?.entitlements?.active?.[ENTITLEMENT_ID];
+  } catch (e) {
+    return false;
+  }
+}
+
+// Escucha cambios de customerInfo (login, compra, grant de cortesía, renovación,
+// expiración) y avisa reactivamente si el usuario tiene premium activo. Así el
+// candado del paywall se actualiza solo, sin depender de un chequeo puntual.
+// Devuelve el id del listener (para removerlo) o null.
+export async function addPremiumListener(onChange) {
+  if (!configured) return null;
+  try {
+    return await Purchases.addCustomerInfoUpdateListener((customerInfo) => {
+      onChange(!!customerInfo?.entitlements?.active?.[ENTITLEMENT_ID]);
+    });
+  } catch (e) { return null; }
+}
+
+export async function removePremiumListener(listenerToRemove) {
+  if (!configured || !listenerToRemove) return;
+  try { await Purchases.removeCustomerInfoUpdateListener({ listenerToRemove }); } catch (e) { /* noop */ }
+}
+
+// Detalles de la suscripción activa para mostrarlos en Ajustes (plan, vencimiento,
+// si está en prueba, si se renovará). Devuelve null si no hay suscripción activa.
+export async function getSubscriptionInfo() {
+  if (!configured) return null;
+  try {
+    const { customerInfo } = await Purchases.getCustomerInfo();
+    const ent = customerInfo?.entitlements?.active?.[ENTITLEMENT_ID];
+    if (!ent) return null;
+    return {
+      productId: ent.productIdentifier || '',
+      expirationDate: ent.expirationDate || null, // ISO string (o null si es lifetime)
+      willRenew: !!ent.willRenew,
+      periodType: ent.periodType || 'NORMAL',      // 'TRIAL' | 'INTRO' | 'NORMAL'
+      isSandbox: !!ent.isSandbox,
+    };
+  } catch (e) {
+    return null;
+  }
+}
+
+// Paquetes disponibles del offering "default" (el paywall muestra solo el anual y el mensual).
+export async function getPackages() {
+  if (!configured) return [];
+  try {
+    const offerings = await Purchases.getOfferings();
+    const current = offerings?.current || offerings?.all?.[OFFERING_ID];
+    return current?.availablePackages || [];
+  } catch (e) {
+    return [];
+  }
+}
+
+// Compra un paquete. Devuelve true si queda con entitlement activo.
+// Lanza si el usuario cancela o hay error (el paywall lo maneja).
+export async function buyPackage(pkg) {
+  if (!configured) throw new Error('purchases_not_ready');
+  const { customerInfo } = await Purchases.purchasePackage({ aPackage: pkg });
+  return !!customerInfo?.entitlements?.active?.[ENTITLEMENT_ID];
+}
+
+// Restaura compras previas. Devuelve true si recupera entitlement activo.
+export async function restore() {
+  if (!configured) return false;
+  const { customerInfo } = await Purchases.restorePurchases();
+  return !!customerInfo?.entitlements?.active?.[ENTITLEMENT_ID];
+}
+
+// Abre la pantalla de gestión de suscripciones de Apple (Ajustes → Apple ID →
+// Suscripciones), donde el usuario puede cambiar de plan o cancelar. La app no
+// puede cancelar por su cuenta: Apple obliga a que se haga aquí.
+// Usa la managementURL de RevenueCat si hay suscripción activa; si no, la URL
+// estándar de Apple. Se abre en el navegador del sistema.
+export async function manageSubscriptions() {
+  let url = 'https://apps.apple.com/account/subscriptions';
+  if (configured) {
+    try {
+      const { customerInfo } = await Purchases.getCustomerInfo();
+      if (customerInfo?.managementURL) url = customerInfo.managementURL;
+    } catch (e) { /* usa el fallback */ }
+  }
+  try { window.open(url, '_system'); } catch (e) { /* noop */ }
+}

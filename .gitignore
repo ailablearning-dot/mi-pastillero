@@ -5,5 +5,24 @@ token_github.rtf
 .env.*
 *.key
 *.pem
+*.p8
 *credentials*
 *secret*
+
+# Llaves/credenciales de RevenueCat / App Store — nunca versionar
+archivos conectar  revenue cat/
+dist/
+ios/build/
+ios/DerivedData/
+.DS_Store
+
+# Screenshots originales (contienen datos del paciente demo); los paneles finales sí se versionan
+screenshots/originales/
+screenshots/appstore/_contact_sheet.png
+
+# Notas al revisor con credenciales de la cuenta demo (repo público → nunca versionar)
+store/reviewer-notes-EN.txt
+store/app-review-notes.md
+
+# Códigos promocionales de App Store Connect (canjeables, de un solo uso; repo público)
+OfferCodeOneTimeUseCodes_*.csv

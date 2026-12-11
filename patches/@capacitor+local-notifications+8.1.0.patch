@@ -1,0 +1,61 @@
+diff --git a/node_modules/@capacitor/local-notifications/.swiftpm/xcode/xcuserdata/jmontero.xcuserdatad/xcschemes/xcschememanagement.plist b/node_modules/@capacitor/local-notifications/.swiftpm/xcode/xcuserdata/jmontero.xcuserdatad/xcschemes/xcschememanagement.plist
+new file mode 100644
+index 0000000..462b0ad
+--- /dev/null
++++ b/node_modules/@capacitor/local-notifications/.swiftpm/xcode/xcuserdata/jmontero.xcuserdatad/xcschemes/xcschememanagement.plist
+@@ -0,0 +1,14 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
++<plist version="1.0">
++<dict>
++	<key>SchemeUserState</key>
++	<dict>
++		<key>CapacitorLocalNotifications.xcscheme_^#shared#^_</key>
++		<dict>
++			<key>orderHint</key>
++			<integer>4</integer>
++		</dict>
++	</dict>
++</dict>
++</plist>
+diff --git a/node_modules/@capacitor/local-notifications/ios/Sources/LocalNotificationsPlugin/LocalNotificationsHandler.swift b/node_modules/@capacitor/local-notifications/ios/Sources/LocalNotificationsPlugin/LocalNotificationsHandler.swift
+index e0bf257..87eef91 100644
+--- a/node_modules/@capacitor/local-notifications/ios/Sources/LocalNotificationsPlugin/LocalNotificationsHandler.swift
++++ b/node_modules/@capacitor/local-notifications/ios/Sources/LocalNotificationsPlugin/LocalNotificationsHandler.swift
+@@ -11,7 +11,9 @@ public class LocalNotificationsHandler: NSObject, NotificationHandlerProtocol {
+ 
+     public func requestPermissions(with completion: ((Bool, Error?) -> Void)? = nil) {
+         let center = UNUserNotificationCenter.current()
+-        center.requestAuthorization(options: [.badge, .alert, .sound]) { (granted, error) in
++        // Mi Pastillero: incluimos .criticalAlert para pedir el permiso de Alertas Críticas
++        // en el mismo flujo in-app (requiere el entitlement critical-alerts).
++        center.requestAuthorization(options: [.badge, .alert, .sound, .criticalAlert]) { (granted, error) in
+             completion?(granted, error)
+         }
+     }
+diff --git a/node_modules/@capacitor/local-notifications/ios/Sources/LocalNotificationsPlugin/LocalNotificationsPlugin.swift b/node_modules/@capacitor/local-notifications/ios/Sources/LocalNotificationsPlugin/LocalNotificationsPlugin.swift
+index 8cf6cca..98adff2 100644
+--- a/node_modules/@capacitor/local-notifications/ios/Sources/LocalNotificationsPlugin/LocalNotificationsPlugin.swift
++++ b/node_modules/@capacitor/local-notifications/ios/Sources/LocalNotificationsPlugin/LocalNotificationsPlugin.swift
+@@ -281,7 +281,20 @@ public class LocalNotificationsPlugin: CAPPlugin, CAPBridgedPlugin {
+         }
+ 
+         if let sound = notification["sound"] as? String {
+-            content.sound = UNNotificationSound(named: UNNotificationSoundName(sound))
++            // Mi Pastillero: para Alertas Críticas usamos un sonido crítico a volumen reducido.
++            // 2026-08-07: verificado que withAudioVolume SÍ escala el volumen crítico (probado al 10% = bajó
++            // bastante). Ahora en 35% (0.35): audible pero sin asustar (la queja era que al 50% asustaba). Ajustable.
++            if content.interruptionLevel == .critical {
++                // Mi Pastillero: el volumen llega desde JS en `criticalVolume` (0..1). Antes estaba
++                // fijo en 0.35 y no había forma de subirlo: a unos les asustaba y a otros —sobre todo
++                // en el Apple Watch— les sonaba demasiado suave. Se acota por seguridad: nunca 0
++                // (una alerta crítica muda no tiene sentido) ni más de 1.
++                let vol = (notification["criticalVolume"] as? NSNumber)?.floatValue ?? 0.35
++                content.sound = UNNotificationSound.criticalSoundNamed(
++                    UNNotificationSoundName(sound), withAudioVolume: max(0.05, min(1.0, vol)))
++            } else {
++                content.sound = UNNotificationSound(named: UNNotificationSoundName(sound))
++            }
+         }
+ 
+         if let attachments = notification["attachments"] as? [JSObject] {
